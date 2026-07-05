@@ -1,0 +1,113 @@
+trigger:
+- main  # Triggers the pipeline when changes are pushed to the 'main' branch
+
+# variables:
+#   System.Debug: true
+
+stages:
+  - stage: Dev
+    jobs:
+    - job: Build
+      pool:
+        name: azdevops-agent-pool
+      steps:
+
+      - script: |
+          sudo apt-get update
+          sudo apt-get install -y unzip
+        displayName: 'Install unzip'
+
+      - task: TerraformInstaller@1
+        displayName: Install Terraform
+        inputs:
+          terraformVersion: '1.15.7'
+
+      - task: TerraformTaskV4@4
+        displayName: Tf Init
+        inputs:
+          provider: 'azurerm'
+          command: 'init'
+          workingDirectory: './modules'
+          backendServiceArm: 'scon-01'
+          backendAzureRmResourceGroupName: 'rg-azdevops'
+          backendAzureRmStorageAccountName: 'storageaz01'
+          backendAzureRmContainerName: 'container-01'
+          backendAzureRmKey: 'dev.terraform.tfstate'
+
+      - task: TerraformTaskV4@4
+        displayName: Tf Validate
+        inputs:
+          provider: 'azurerm'
+          command: 'validate'
+          workingDirectory: './modules'
+
+      - task: TerraformTaskV4@4
+        displayName: Tf Fmt
+        inputs:
+          provider: 'azurerm'
+          command: 'custom'
+          workingDirectory: './modules'
+          outputTo: 'console'
+          customCommand: 'fmt'
+          environmentServiceNameAzureRM: 'scon-01'
+
+      - task: TerraformTaskV4@4
+        displayName: Tf Plan
+        inputs:
+          provider: 'azurerm'
+          command: 'plan'
+          workingDirectory: './modules'
+          commandOptions: '-out $(Build.SourcesDirectory)/tfplan'
+          environmentServiceNameAzureRM: 'scon-01'
+
+      - script: |
+          sudo apt-get update
+          sudo apt-get install -y unzip
+        displayName: 'Install unzip'
+        
+      - task: ArchiveFiles@2
+        displayName: Archive Files
+        inputs:
+          rootFolderOrFile: '$(Build.SourcesDirectory)'
+          includeRootFolder: true
+          archiveType: 'zip'
+          archiveFile: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
+          replaceExistingArchive: true
+
+      - task: PublishBuildArtifacts@1
+        displayName: Publish Build Artifacts
+        inputs:
+          PathtoPublish: '$(Build.ArtifactStagingDirectory)'
+          ArtifactName: '$(Build.BuildId).build'
+          publishLocation: 'Container'
+
+    - job: Release
+      dependsOn: Build  # This makes the Release stage dependent on the Build stage
+      condition: succeeded('Build')  # Checks if the BuildJob succeeded
+      pool:
+        name: azdevops-agent-pool
+      steps: 
+      - task: TerraformInstaller@1
+        displayName: Install Terraform
+        inputs:
+          terraformVersion: '1.15.7'
+      - task: TerraformTaskV4@4
+        displayName: Tf Init
+        inputs:
+          provider: 'azurerm'
+          command: 'init'
+          workingDirectory: './modules'
+          backendServiceArm: 'scon-01'
+          backendAzureRmResourceGroupName: 'rg-azdevops'
+          backendAzureRmStorageAccountName: 'storageaz01'
+          backendAzureRmContainerName: 'container-01'
+          backendAzureRmKey: 'dev.terraform.tfstate'
+
+      - task: TerraformTaskV4@4
+        displayName: Tf Apply
+        inputs:
+          provider: 'azurerm'
+          command: 'apply'
+          workingDirectory: './modules'
+          commandOptions: '--auto-approve'
+          environmentServiceNameAzureRM: 'scon-01'
