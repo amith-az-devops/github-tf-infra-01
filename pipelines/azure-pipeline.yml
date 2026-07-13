@@ -1,8 +1,9 @@
 trigger:
 - main  # Triggers the pipeline when changes are pushed to the 'main' branch
 
-# variables:
-#   System.Debug: true
+variables:
+  System.Debug: true
+
 
 stages:
   - stage: Dev
@@ -111,3 +112,32 @@ stages:
           workingDirectory: './modules'
           commandOptions: '--auto-approve'
           environmentServiceNameAzureRM: 'scon-01'
+  
+  # - stage: Destroy
+  #   jobs:
+  #   - job: Destroy
+  #     pool:
+  #       name: azdevops-agent-pool
+  #     steps:
+
+  #     # - script: |
+  #     #     sudo apt-get update
+  #     #     sudo apt-get install -y unzip
+  #     #   displayName: 'Install unzip'
+
+  #     # - task: TerraformInstaller@1
+  #     #   displayName: Install Terraform
+  #     #   inputs:
+  #     #     terraformVersion: '1.15.7'
+
+  #     - task: TerraformTaskV4@4
+  #       displayName: Tf destroy
+  #       inputs:
+  #         provider: 'azurerm'
+  #         command: 'destroy'
+  #         workingDirectory: './modules'
+  #         backendServiceArm: 'scon-01'
+  #         backendAzureRmResourceGroupName: 'rg-azdevops'
+  #         backendAzureRmStorageAccountName: 'storageaz01'
+  #         backendAzureRmContainerName: 'container-01'
+  #         backendAzureRmKey: 'dev.terraform.tfstate'
