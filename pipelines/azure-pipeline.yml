@@ -89,6 +89,7 @@ stages:
 # DESTROY STAGE
 #=========================
 - stage: Destroy
+  manual: true
 
   jobs:
 
@@ -98,6 +99,10 @@ stages:
 
     - template: templates/install-terraform.yml
 
+    - template: templates/terraform.yml
+      parameters:
+        command: init
+    
     - template: templates/terraform.yml
       parameters:
         command: destroy
