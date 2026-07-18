@@ -1,0 +1,35 @@
+parameters:
+- name: command
+  type: string
+
+- name: customCommand
+  type: string
+  default: ''
+
+- name: commandOptions
+  type: string
+  default: ''
+
+steps:
+
+- task: TerraformTaskV4@4
+  displayName: Terraform ${{ parameters.command }}
+
+  inputs:
+    provider: azurerm
+
+    command: ${{ parameters.command }}
+
+    workingDirectory: $(workingDir)
+
+    backendServiceArm: $(serviceConnection)
+    backendAzureRmResourceGroupName: $(backendRG)
+    backendAzureRmStorageAccountName: $(backendStorage)
+    backendAzureRmContainerName: $(backendContainer)
+    backendAzureRmKey: $(backendKey)
+
+    environmentServiceNameAzureRM: $(serviceConnection)
+
+    customCommand: ${{ parameters.customCommand }}
+
+    commandOptions: ${{ parameters.commandOptions }}

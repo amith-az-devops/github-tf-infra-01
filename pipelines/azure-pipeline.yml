@@ -1,143 +1,103 @@
 trigger:
-- main  # Triggers the pipeline when changes are pushed to the 'main' branch
+- main
 
 variables:
   System.Debug: true
 
+  agentPool: azdevops-agent-pool
+  terraformVersion: '1.15.7'
+  workingDir: './modules'
+
+  serviceConnection: 'scon-01'
+  backendRG: 'rg-azdevops'
+  backendStorage: 'storageaz01'
+  backendContainer: 'container-01'
+  backendKey: 'dev.terraform.tfstate'
+
+pool:
+  name: $(agentPool)
 
 stages:
-  - stage: Dev
-    jobs:
-    - job: Build
-      pool:
-        name: azdevops-agent-pool
-      steps:
 
-      - script: |
-          sudo apt-get update
-          sudo apt-get install -y unzip
-        displayName: 'Install unzip'
+#=========================
+# DEV STAGE
+#=========================
+- stage: Dev
 
-      - task: TerraformInstaller@1
-        displayName: Install Terraform
-        inputs:
-          terraformVersion: '1.15.7'
+  jobs:
 
-      - task: TerraformTaskV4@4
-        displayName: Tf Init
-        inputs:
-          provider: 'azurerm'
-          command: 'init'
-          workingDirectory: './modules'
-          backendServiceArm: 'scon-01'
-          backendAzureRmResourceGroupName: 'rg-azdevops'
-          backendAzureRmStorageAccountName: 'storageaz01'
-          backendAzureRmContainerName: 'container-01'
-          backendAzureRmKey: 'dev.terraform.tfstate'
+  - job: Build
 
-      - task: TerraformTaskV4@4
-        displayName: Tf Validate
-        inputs:
-          provider: 'azurerm'
-          command: 'validate'
-          workingDirectory: './modules'
+    steps:
 
-      - task: TerraformTaskV4@4
-        displayName: Tf Fmt
-        inputs:
-          provider: 'azurerm'
-          command: 'custom'
-          workingDirectory: './modules'
-          outputTo: 'console'
-          customCommand: 'fmt'
-          environmentServiceNameAzureRM: 'scon-01'
+    - template: templates/install-tools.yml
 
-      - task: TerraformTaskV4@4
-        displayName: Tf Plan
-        inputs:
-          provider: 'azurerm'
-          command: 'plan'
-          workingDirectory: './modules'
-          commandOptions: '-out $(Build.SourcesDirectory)/tfplan'
-          environmentServiceNameAzureRM: 'scon-01'
+    - template: templates/install-terraform.yml
 
-      - script: |
-          sudo apt-get update
-          sudo apt-get install -y unzip
-        displayName: 'Install unzip'
-        
-      - task: ArchiveFiles@2
-        displayName: Archive Files
-        inputs:
-          rootFolderOrFile: '$(Build.SourcesDirectory)'
-          includeRootFolder: true
-          archiveType: 'zip'
-          archiveFile: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
-          replaceExistingArchive: true
+    - template: templates/terraform.yml
+      parameters:
+        command: custom
+        customCommand: fmt
+        commandOptions: "-check -recursive"
 
-      - task: PublishBuildArtifacts@1
-        displayName: Publish Build Artifacts
-        inputs:
-          PathtoPublish: '$(Build.ArtifactStagingDirectory)'
-          ArtifactName: '$(Build.BuildId).build'
-          publishLocation: 'Container'
+    - template: templates/terraform.yml
+      parameters:
+        command: init
 
-    - job: Release
-      dependsOn: Build  # This makes the Release stage dependent on the Build stage
-      condition: succeeded('Build')  # Checks if the BuildJob succeeded
-      pool:
-        name: azdevops-agent-pool
-      steps: 
-      - task: TerraformInstaller@1
-        displayName: Install Terraform
-        inputs:
-          terraformVersion: '1.15.7'
-      - task: TerraformTaskV4@4
-        displayName: Tf Init
-        inputs:
-          provider: 'azurerm'
-          command: 'init'
-          workingDirectory: './modules'
-          backendServiceArm: 'scon-01'
-          backendAzureRmResourceGroupName: 'rg-azdevops'
-          backendAzureRmStorageAccountName: 'storageaz01'
-          backendAzureRmContainerName: 'container-01'
-          backendAzureRmKey: 'dev.terraform.tfstate'
+    - template: templates/terraform.yml
+      parameters:
+        command: validate
 
-      - task: TerraformTaskV4@4
-        displayName: Tf Apply
-        inputs:
-          provider: 'azurerm'
-          command: 'apply'
-          workingDirectory: './modules'
-          commandOptions: '--auto-approve'
-          environmentServiceNameAzureRM: 'scon-01'
-  
-  # - stage: Destroy
-  #   jobs:
-  #   - job: Destroy
-  #     pool:
-  #       name: azdevops-agent-pool
-  #     steps:
+    - template: templates/terraform.yml
+      parameters:
+        command: plan
+        commandOptions: "-out $(Build.SourcesDirectory)/tfplan"
 
-  #     # - script: |
-  #     #     sudo apt-get update
-  #     #     sudo apt-get install -y unzip
-  #     #   displayName: 'Install unzip'
+    - task: ArchiveFiles@2
+      displayName: Archive Files
+      inputs:
+        rootFolderOrFile: "$(Build.SourcesDirectory)"
+        includeRootFolder: true
+        archiveType: zip
+        archiveFile: "$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip"
+        replaceExistingArchive: true
 
-  #     # - task: TerraformInstaller@1
-  #     #   displayName: Install Terraform
-  #     #   inputs:
-  #     #     terraformVersion: '1.15.7'
+    - task: PublishBuildArtifacts@1
+      displayName: Publish Build Artifacts
+      inputs:
+        PathtoPublish: "$(Build.ArtifactStagingDirectory)"
+        ArtifactName: "$(Build.BuildId).build"
+        publishLocation: Container
 
-  #     - task: TerraformTaskV4@4
-  #       displayName: Tf destroy
-  #       inputs:
-  #         provider: 'azurerm'
-  #         command: 'destroy'
-  #         workingDirectory: './modules'
-  #         backendServiceArm: 'scon-01'
-  #         backendAzureRmResourceGroupName: 'rg-azdevops'
-  #         backendAzureRmStorageAccountName: 'storageaz01'
-  #         backendAzureRmContainerName: 'container-01'
-  #         backendAzureRmKey: 'dev.terraform.tfstate'
+  - job: Release
+    dependsOn: Build
+
+    steps:
+
+    - template: templates/install-terraform.yml
+
+    - template: templates/terraform.yml
+      parameters:
+        command: init
+
+    - template: templates/terraform.yml
+      parameters:
+        command: apply
+        commandOptions: "--auto-approve"
+
+#=========================
+# DESTROY STAGE
+#=========================
+- stage: Destroy
+
+  jobs:
+
+  - job: Destroy
+
+    steps:
+
+    - template: templates/install-terraform.yml
+
+    - template: templates/terraform.yml
+      parameters:
+        command: destroy
